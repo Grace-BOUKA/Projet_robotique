@@ -1,0 +1,52 @@
+"""Configuration centralisee du module de prise de decision (`config.py`).
+
+Toutes les grandeurs physiques sont exprimees dans le repere table (monde)
+en unites SI : metres (m), metres par seconde (m/s), secondes (s) et radians (rad).
+Ce fichier sert de source unique pour `predire.py`, `choisir_joueur.py`,
+`verifier_cible.py` et `decider.py`, tout en restant surchargeable en argument
+dans chaque fonction pour les tests unitaires ou la simulation.
+"""
+
+from typing import Literal
+
+JoueurID = Literal["J1", "J2"]
+ActionJoueur = Literal["FRAPPE", "DEFENSE", "ATTENTE", "PAUSE"]
+RepereSortie = Literal["table", "robot"]
+
+# ==============================================================================
+# 1. REPERE TABLE, DIMENSIONS ET PARAMETRES A VALIDER AVEC LES EQUIPES
+# ==============================================================================
+X_LIM_TABLE: float = 0.08              # Demi-largeur de la table (16 cm -> 0.08 m)
+Y_LIM_TABLE: float = 0.19              # Demi-longueur de la table (38 cm -> 0.19 m)
+DISTANCE_MOTEURS_D: float = 0.38       # Distance D entre milieux des moteurs J1 et J2 (m, a mesurer)
+DIAMETRE_BALLE: float = 0.02           # Diametre de la balle (m, a mesurer avec OBS / CMD / decision)
+RAYON_BALLE: float = DIAMETRE_BALLE / 2.0
+MARGE_VALIDITE: float = 0.03           # Tolerance autour de la table pour accepter une mesure bruitee
+V_LIM: float = 0.30                    # Seuil de vitesse (m/s) : au-dela, mode defense / blocage
+REPERE_SORTIE_CMD: RepereSortie = "table"  # Repere attendu par CMD ('table' ou 'robot', a confirmer)
+
+# ==============================================================================
+# 2. PREDICTION DE TRAJECTOIRE (predire.py)
+# ==============================================================================
+HORIZON_PREDICTION: float = 0.25       # Horizon de prediction par defaut (s)
+NB_PAS_PREDICTION: int = 25            # Nombre de sous-pas d'integration sur l'horizon
+RESTITUTION_X: float = 1.0             # Restitution sur les grands cotes (1.0 = rebond elastique ideal)
+
+# ==============================================================================
+# 3. GEOMETRIE CINQ-BARRES ET ZONE SURE (verifier_cible.py)
+# ==============================================================================
+L1_BRAS: float = 0.06                  # Longueur du bras moteur l1 (6 cm -> 0.06 m)
+L2_AVANT_BRAS: float = 0.10            # Longueur de l'avant-bras l2 (10 cm -> 0.10 m)
+ECART_MOTEURS: float = 0.10            # Distance d entre les deux moteurs d'un meme joueur (10 cm -> 0.10 m)
+MARGE_ZONE_SURE: float = 0.01          # Marge de securite autour de la zone atteignable (1 cm -> 0.01 m)
+Y_MIN_DEVANT_MOTEURS: float = 0.03     # Distance minimale devant la ligne des moteurs (3 cm -> 0.03 m)
+RAYON_EXCLUSION_MOTEUR: float = 0.05   # Rayon d'exclusion autour de chaque moteur (~5 cm -> 0.05 m)
+MARGE_LIGNE_MEDIANE: float = 0.005     # Marge avant Y = 0 pour ne jamais franchir la ligne mediane
+PAS_GRILLE_PROJECTION: float = 0.002   # Pas spatial (m) pour projeter vers le point sur le plus proche
+
+# ==============================================================================
+# 4. ARBITRAGE, ATTENTE ET CAS PARTICULIERS (choisir_joueur.py)
+# ==============================================================================
+Y_ATTENTE_ROBOT: float = 0.08          # Position d'attente ~8 cm devant les moteurs (repere robot)
+DELAI_PERTE_BALLE: float = 1.0         # Duree (s) avant passage en attente / pause si valide == False
+DELAI_BALLE_BLOQUEE: float = 2.0       # Duree (s) si balle immobile hors de portee avant relance
