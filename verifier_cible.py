@@ -44,6 +44,13 @@ class ResultatVerification:
     a_ete_corrigee: bool               # True si la cible a ete projetee vers le point sur le plus proche
 
 
+def _est_nombre_fini(valeur: object) -> bool:
+    """Verifie que `valeur` est un int/float (hors bool) et ni NaN ni inf."""
+    if isinstance(valeur, bool):
+        return False
+    return isinstance(valeur, (int, float)) and math.isfinite(valeur)
+
+
 # ==============================================================================
 # 1. CHANGEMENTS DE BASE : REPERE TABLE (MONDE) <-> REPERE LOCAL ROBOT
 # ==============================================================================
@@ -96,7 +103,7 @@ def point_atteignable_robot(
     - Rester hors du disque d'exclusion autour de chaque moteur (-d/2, 0) et (+d/2, 0).
     - Etre dans la couronne atteignable [|l2 - l1|, l1 + l2] de chacun des deux bras.
     """
-    if not (math.isfinite(x_robot) and math.isfinite(y_robot)):
+    if not (_est_nombre_fini(x_robot) and _est_nombre_fini(y_robot)):
         return False
 
     if y_robot < y_min_moteurs:
@@ -138,7 +145,7 @@ def point_dans_zone_sure(
     2. Presence dans la zone atteignable avec une marge de securite `marge_sure` (1 cm)
        verifiee sur 8 directions autour du point.
     """
-    if not (math.isfinite(x_table) and math.isfinite(y_table)):
+    if not (_est_nombre_fini(x_table) and _est_nombre_fini(y_table)):
         return False
 
     # Respect strict de la table et du camp du joueur (regle 5 : ne franchit pas Y=0)
@@ -202,6 +209,7 @@ def projeter_dans_zone_sure(
     ecart_moteurs: float = ECART_MOTEURS,
     y_min_moteurs: float = Y_MIN_DEVANT_MOTEURS,
     rayon_exclusion_moteur: float = RAYON_EXCLUSION_MOTEUR,
+    y_attente_robot: float = Y_ATTENTE_ROBOT,
 ) -> Tuple[float, float]:
     """Trouve le point de la zone sure le plus proche de (x_table, y_table) (regle 7)."""
     if point_dans_zone_sure(
@@ -221,15 +229,17 @@ def projeter_dans_zone_sure(
     ):
         return float(x_table), float(y_table)
 
+    repli = _point_repli_table(joueur, d_moteurs=d_moteurs, y_attente_robot=y_attente_robot)
+
     # Si entree NaN/inf, repli immediat vers la position d'attente sure
-    if not (math.isfinite(x_table) and math.isfinite(y_table)):
-        return _point_repli_table(joueur, d_moteurs=d_moteurs)
+    if not (_est_nombre_fini(x_table) and _est_nombre_fini(y_table)):
+        return repli
 
     # Recherche du point sur le plus proche dans l'enveloppe du camp du joueur
     y_min = -y_lim_table if joueur == "J1" else marge_mediane
     y_max = -marge_mediane if joueur == "J1" else y_lim_table
 
-    meilleur_point = _point_repli_table(joueur, d_moteurs=d_moteurs)
+    meilleur_point = repli
     meilleure_dist2 = float("inf")
 
     nx = int(round((2.0 * x_lim_table) / pas_grille))
@@ -279,6 +289,7 @@ def verifier_cible(
     ecart_moteurs: float = ECART_MOTEURS,
     y_min_moteurs: float = Y_MIN_DEVANT_MOTEURS,
     rayon_exclusion_moteur: float = RAYON_EXCLUSION_MOTEUR,
+    y_attente_robot: float = Y_ATTENTE_ROBOT,
 ) -> ResultatVerification:
     """Fonction principale du module `verifier_cible.py`.
 
@@ -320,6 +331,7 @@ def verifier_cible(
             ecart_moteurs=ecart_moteurs,
             y_min_moteurs=y_min_moteurs,
             rayon_exclusion_moteur=rayon_exclusion_moteur,
+            y_attente_robot=y_attente_robot,
         )
 
     x_rob, y_rob = table_vers_robot(joueur, x_sur, y_sur, d_moteurs=d_moteurs)

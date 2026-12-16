@@ -10,7 +10,7 @@ dans chaque fonction pour les tests unitaires ou la simulation.
 from typing import Literal
 
 JoueurID = Literal["J1", "J2"]
-ActionJoueur = Literal["FRAPPE", "DEFENSE", "ATTENTE", "PAUSE"]
+ActionJoueur = Literal["FRAPPE", "DEFENSE", "ATTENTE", "PAUSE", "FIN_PARTIE"]
 RepereSortie = Literal["table", "robot"]
 
 # ==============================================================================
@@ -24,6 +24,7 @@ RAYON_BALLE: float = DIAMETRE_BALLE / 2.0
 MARGE_VALIDITE: float = 0.03           # Tolerance autour de la table pour accepter une mesure bruitee
 V_LIM: float = 0.30                    # Seuil de vitesse (m/s) : au-dela, mode defense / blocage
 REPERE_SORTIE_CMD: RepereSortie = "table"  # Repere attendu par CMD ('table' ou 'robot', a confirmer)
+SCORE_VICTOIRE: int = 5                # Nombre de points gagnants pour remporter la partie
 
 # ==============================================================================
 # 2. PREDICTION DE TRAJECTOIRE (predire.py)
@@ -45,8 +46,12 @@ MARGE_LIGNE_MEDIANE: float = 0.005     # Marge avant Y = 0 pour ne jamais franch
 PAS_GRILLE_PROJECTION: float = 0.002   # Pas spatial (m) pour projeter vers le point sur le plus proche
 
 # ==============================================================================
-# 4. ARBITRAGE, ATTENTE ET CAS PARTICULIERS (choisir_joueur.py)
+# 4. ARBITRAGE, ATTENTE ET CAS PARTICULIERS (choisir_joueur.py & decider.py)
 # ==============================================================================
 Y_ATTENTE_ROBOT: float = 0.08          # Position d'attente ~8 cm devant les moteurs (repere robot)
 DELAI_PERTE_BALLE: float = 1.0         # Duree (s) avant passage en attente / pause si valide == False
 DELAI_BALLE_BLOQUEE: float = 2.0       # Duree (s) si balle immobile hors de portee avant relance
+IMPULSION_FRAPPE_Y: float = 0.015      # Avance (m) vers le camp adverse en mode FRAPPE (sera recalee par verifier_cible)
+IMPULSION_FRAPPE_X: float = 0.15       # Gain lateral leger (sans unite, applique a vx_pred) pour orienter le renvoi
+VITESSE_IMMOBILE_SEUIL: float = 0.02   # Seuil de vitesse (m/s) en dessous duquel la balle est quasi immobile
+DISTANCE_TOUCHE_SEUIL: float = 0.025   # Distance (m) maximale pour detecter une touche probable

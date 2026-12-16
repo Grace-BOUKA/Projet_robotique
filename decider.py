@@ -2,8 +2,9 @@
 
 Expose :
 - La dataclass `Cibles` (contrat de sortie vers l'equipe CMD).
-- La classe `DecideurJeu` qui maintient l'etat temporel entre deux images camera
-  (duree de perte de balle, balle bloquee, anti-double touche, derniere cible).
+- La classe `DecideurJeu` qui maintient l'etat temporel et le score entre
+  deux images camera (duree de perte de balle, balle bloquee, anti-double touche,
+  points jusqu'a 5, derniere cible).
 - La fonction `decider(balle: Balle) -> Cibles` conforme au document de cadrage.
 """
 
@@ -16,7 +17,10 @@ from config import (
     DELAI_BALLE_BLOQUEE,
     DELAI_PERTE_BALLE,
     DISTANCE_MOTEURS_D,
+    DISTANCE_TOUCHE_SEUIL,
     HORIZON_PREDICTION,
+    IMPULSION_FRAPPE_X,
+    IMPULSION_FRAPPE_Y,
     MARGE_LIGNE_MEDIANE,
     MARGE_VALIDITE,
     MARGE_ZONE_SURE,
@@ -24,20 +28,17 @@ from config import (
     RAYON_BALLE,
     REPERE_SORTIE_CMD,
     RESTITUTION_X,
-    RepereSortie,
+    SCORE_VICTOIRE,
+    VITESSE_IMMOBILE_SEUIL,
     V_LIM,
     X_LIM_TABLE,
     Y_ATTENTE_ROBOT,
     Y_LIM_TABLE,
     JoueurID,
+    RepereSortie,
 )
 from predire import Balle, _est_nombre_fini, balle_exploitable, predire
 from verifier_cible import verifier_cible
-
-# Seuil de vitesse (m/s) en dessous duquel la balle est consideree comme quasi immobile
-VITESSE_IMMOBILE_SEUIL: float = 0.02
-# Distance (m) au pointe cible en dessous de laquelle on considere que le joueur a touche la balle
-DISTANCE_TOUCHE_SEUIL: float = 0.025
 
 
 @dataclass
@@ -59,6 +60,10 @@ class EtatJeu:
     dernier_joueur_touche: Optional[JoueurID] = None
     temps_non_vue: float = 0.0
     temps_immobile_hors_portee: float = 0.0
+    score_j1: int = 0
+    score_j2: int = 0
+    partie_terminee: bool = False
+    point_deja_compte: bool = False
     derniere_cible_j1_table: Optional[Tuple[float, float]] = None
     derniere_cible_j2_table: Optional[Tuple[float, float]] = None
     derniere_cibles_cmd: Optional[Cibles] = None
@@ -84,6 +89,9 @@ class DecideurJeu:
         marge_zone_sure: float = MARGE_ZONE_SURE,
         marge_ligne_mediane: float = MARGE_LIGNE_MEDIANE,
         repere_sortie: RepereSortie = REPERE_SORTIE_CMD,
+        score_victoire: int = SCORE_VICTOIRE,
+        impulsion_frappe_y: float = IMPULSION_FRAPPE_Y,
+        impulsion_frappe_x: float = IMPULSION_FRAPPE_X,
     ) -> None:
         self.d_moteurs = d_moteurs
         self.x_lim_table = x_lim_table
@@ -100,12 +108,15 @@ class DecideurJeu:
         self.marge_zone_sure = marge_zone_sure
         self.marge_ligne_mediane = marge_ligne_mediane
         self.repere_sortie = repere_sortie
+        self.score_victoire = score_victoire
+        self.impulsion_frappe_y = impulsion_frappe_y
+        self.impulsion_frappe_x = impulsion_frappe_x
 
         self.etat = EtatJeu()
-        self.reinitialiser()
+        self.reinitialiser_partie()
 
-    def reinitialiser(self) -> None:
-        """Remet a zero l'etat de jeu (debut de point ou engagement)."""
+    def _cibles_attente_cmd(self, t_mesure: float) -> Tuple[Cibles, Tuple[float, float], Tuple[float, float]]:
+        """Calcule les cibles d'attente securisees pour J1 et J2."""
         att_j1 = position_attente("J1", d_moteurs=self.d_moteurs, y_attente_robot=self.y_attente_robot)
         att_j2 = position_attente("J2", d_moteurs=self.d_moteurs, y_attente_robot=self.y_attente_robot)
 
@@ -132,21 +143,30 @@ class DecideurJeu:
             repere_sortie=self.repere_sortie,
         )
 
-        self.etat = EtatJeu(
-            dernier_t=None,
-            dernier_joueur_touche=None,
-            temps_non_vue=0.0,
-            temps_immobile_hors_portee=0.0,
-            derniere_cible_j1_table=verif_j1.cible_table,
-            derniere_cible_j2_table=verif_j2.cible_table,
-            derniere_cibles_cmd=Cibles(
-                t=0.0,
-                j1_x=verif_j1.cible_cmd[0],
-                j1_y=verif_j1.cible_cmd[1],
-                j2_x=verif_j2.cible_cmd[0],
-                j2_y=verif_j2.cible_cmd[1],
-            ),
+        cibles = Cibles(
+            t=t_mesure,
+            j1_x=verif_j1.cible_cmd[0],
+            j1_y=verif_j1.cible_cmd[1],
+            j2_x=verif_j2.cible_cmd[0],
+            j2_y=verif_j2.cible_cmd[1],
         )
+        return cibles, verif_j1.cible_table, verif_j2.cible_table
+
+    def reinitialiser_point(self) -> None:
+        """Remet a zero l'etat d'un point tout en conservant le score courant."""
+        cibles_att, t_j1, t_j2 = self._cibles_attente_cmd(self.etat.dernier_t or 0.0)
+        self.etat.dernier_joueur_touche = None
+        self.etat.temps_non_vue = 0.0
+        self.etat.temps_immobile_hors_portee = 0.0
+        self.etat.point_deja_compte = False
+        self.etat.derniere_cible_j1_table = t_j1
+        self.etat.derniere_cible_j2_table = t_j2
+        self.etat.derniere_cibles_cmd = cibles_att
+
+    def reinitialiser_partie(self) -> None:
+        """Remet a zero le score et l'etat de jeu pour une nouvelle partie."""
+        self.etat = EtatJeu(score_j1=0, score_j2=0, partie_terminee=False)
+        self.reinitialiser_point()
 
     def _calculer_dt(self, t_courant: float) -> float:
         """Calcule l'intervalle de temps ecoule depuis l'image precedente (>= 0)."""
@@ -155,15 +175,45 @@ class DecideurJeu:
         dt = float(t_courant) - self.etat.dernier_t
         return dt if dt > 0.0 else 0.0
 
+    def _attribuer_point(self, gagnant: JoueurID) -> None:
+        """Ajoute un point au joueur gagnant et verifie la condition de victoire."""
+        if self.etat.point_deja_compte or self.etat.partie_terminee:
+            return
+        if gagnant == "J1":
+            self.etat.score_j1 += 1
+        else:
+            self.etat.score_j2 += 1
+        self.etat.point_deja_compte = True
+        if self.etat.score_j1 >= self.score_victoire or self.etat.score_j2 >= self.score_victoire:
+            self.etat.partie_terminee = True
+
+    def _verifier_sorties_et_score(self, balle: Balle) -> None:
+        """Verifie le franchissement des lignes de fond (regle 10) et sorties laterales (regle 11)."""
+        if self.etat.partie_terminee or self.etat.point_deja_compte:
+            return
+
+        # Ligne de fond adverse : Y > +Y_LIM_TABLE -> J1 marque ; Y < -Y_LIM_TABLE -> J2 marque
+        if balle.y > self.y_lim_table:
+            self._attribuer_point("J1")
+            return
+        if balle.y < -self.y_lim_table:
+            self._attribuer_point("J2")
+            return
+
+        # Sortie par un grand cote (|X| > X_LIM_TABLE) -> point a l'adversaire du dernier toucheur
+        if abs(balle.x) > self.x_lim_table:
+            if self.etat.dernier_joueur_touche == "J1":
+                self._attribuer_point("J2")
+            elif self.etat.dernier_joueur_touche == "J2":
+                self._attribuer_point("J1")
+
     def _mettre_a_jour_touches_et_blocage(self, balle: Balle, dt: float) -> None:
         """Met a jour le compteur d'immobilite et la detection de double touche."""
-        # 1. Reinitialiser le droit de touche des que la balle franchit la ligne mediane (Y=0)
         if self.etat.dernier_joueur_touche == "J1" and balle.y > self.marge_ligne_mediane:
             self.etat.dernier_joueur_touche = None
         elif self.etat.dernier_joueur_touche == "J2" and balle.y < -self.marge_ligne_mediane:
             self.etat.dernier_joueur_touche = None
 
-        # 2. Detection d'une touche probable (balle proche de la cible active et repartant vers l'autre camp)
         if self.etat.derniere_cible_j1_table is not None and balle.y < 0.0 and balle.vy > 0.05:
             d1 = math.hypot(
                 balle.x - self.etat.derniere_cible_j1_table[0],
@@ -180,7 +230,6 @@ class DecideurJeu:
             if d2 <= DISTANCE_TOUCHE_SEUIL:
                 self.etat.dernier_joueur_touche = "J2"
 
-        # 3. Suivi d'une balle immobile hors de portee (regle 14 : relance apres 2 s)
         vitesse = math.hypot(balle.vx, balle.vy)
         hors_portee_j1 = math.hypot(
             balle.x - (self.etat.derniere_cible_j1_table[0] if self.etat.derniere_cible_j1_table else 0.0),
@@ -209,7 +258,6 @@ class DecideurJeu:
             marge=self.marge_validite,
         )
 
-        # Regle 15 : balle non vue (valide == False) -> garder la derniere cible pendant <= 1 s
         if not exploitable:
             self.etat.temps_non_vue += dt
             if self.etat.temps_non_vue <= self.delai_perte_balle and self.etat.derniere_cibles_cmd is not None:
@@ -221,7 +269,6 @@ class DecideurJeu:
                     j2_y=self.etat.derniere_cibles_cmd.j2_y,
                 )
 
-            # Au-dela de 1 s sans balle : retour en position d'attente et mise en pause
             decision_pause = choisir_joueur(
                 balle_valide=False,
                 t=t_mesure,
@@ -232,6 +279,7 @@ class DecideurJeu:
                 x_pred=0.0,
                 y_pred=0.0,
                 temps_non_vue=self.etat.temps_non_vue,
+                partie_terminee=self.etat.partie_terminee,
                 d_moteurs=self.d_moteurs,
                 y_attente_robot=self.y_attente_robot,
                 delai_perte_balle=self.delai_perte_balle,
@@ -239,16 +287,19 @@ class DecideurJeu:
             cible_j1_brute = decision_pause.cible_j1_table
             cible_j2_brute = decision_pause.cible_j2_table
         else:
-            # La balle est visible et valide
             self.etat.temps_non_vue = 0.0
             self._mettre_a_jour_touches_et_blocage(balle, dt)
+            self._verifier_sorties_et_score(balle)
 
-            # Etape 1 : Prediction de trajectoire
+            if self.etat.point_deja_compte and not self.etat.partie_terminee:
+                self.reinitialiser_point()
+
             prediction = predire(
                 balle,
                 horizon=self.horizon_prediction,
                 n_pas=self.n_pas_prediction,
                 x_bord=self.x_lim_table,
+                y_fond=self.y_lim_table,
                 rayon_balle=self.rayon_balle,
                 restitution_x=self.restitution_x,
                 x_lim_table=self.x_lim_table,
@@ -256,7 +307,6 @@ class DecideurJeu:
                 marge_validite=self.marge_validite,
             )
 
-            # Etape 2 : Choix du joueur actif et calcul des cibles brutes (repere table)
             decision = choisir_joueur(
                 balle_valide=prediction.valide,
                 t=t_mesure,
@@ -269,21 +319,22 @@ class DecideurJeu:
                 dernier_joueur_touche=self.etat.dernier_joueur_touche,
                 temps_non_vue=0.0,
                 temps_immobile_hors_portee=self.etat.temps_immobile_hors_portee,
+                partie_terminee=self.etat.partie_terminee,
                 v_lim=self.v_lim,
                 d_moteurs=self.d_moteurs,
                 y_attente_robot=self.y_attente_robot,
                 delai_perte_balle=self.delai_perte_balle,
                 delai_balle_bloquee=self.delai_balle_bloquee,
+                impulsion_frappe_y=self.impulsion_frappe_y,
+                impulsion_frappe_x=self.impulsion_frappe_x,
             )
 
             if decision.relancer_point:
-                self.etat.dernier_joueur_touche = None
-                self.etat.temps_immobile_hors_portee = 0.0
+                self.reinitialiser_point()
 
             cible_j1_brute = decision.cible_j1_table
             cible_j2_brute = decision.cible_j2_table
 
-        # Etape 3 : Verification stricte de zone sure et conversion vers le repere CMD
         verif_j1 = verifier_cible(
             "J1",
             cible_j1_brute[0],
@@ -321,32 +372,14 @@ class DecideurJeu:
         return cibles_sortie
 
 
-# Instance globale par defaut pour respecter directement la signature `decider(balle: Balle) -> Cibles`
 _DECIDEUR_GLOBAL = DecideurJeu()
 
 
 def reinitialiser_decision() -> None:
-    """Reinitialise l'instance globale (a appeler avant chaque nouveau point ou test)."""
-    _DECIDEUR_GLOBAL.reinitialiser()
+    """Reinitialise la partie complete sur l'instance globale."""
+    _DECIDEUR_GLOBAL.reinitialiser_partie()
 
 
 def decider(balle: Balle) -> Cibles:
     """Point d'entree officiel appele a chaque image camera : `decider(balle: Balle) -> Cibles`."""
     return _DECIDEUR_GLOBAL.step(balle)
-
-
-if __name__ == "__main__":
-    # Scenario de test complet bout-en-bout
-    reinitialiser_decision()
-
-    # 1. Balle dans le camp de J1 se dirigeant vers J1 a vitesse moderee (frappe)
-    b1 = Balle(t=0.033, x=0.02, y=-0.09, vx=-0.10, vy=-0.20, valide=True)
-    print("Cycle 1 (J1 agit, J2 attend) :", decider(b1))
-
-    # 2. Balle temporairement cachee (< 1 s) -> maintien de la derniere cible
-    b2 = Balle(t=0.200, x=0.0, y=0.0, vx=0.0, vy=0.0, valide=False)
-    print("Cycle 2 (balle cachee < 1s)   :", decider(b2))
-
-    # 3. Balle cachee > 1 s -> retour en position d'attente / pause
-    b3 = Balle(t=1.300, x=0.0, y=0.0, vx=0.0, vy=0.0, valide=False)
-    print("Cycle 3 (balle cachee > 1s)   :", decider(b3))
