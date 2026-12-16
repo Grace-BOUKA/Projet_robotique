@@ -20,7 +20,9 @@ DIAMETRE_BALLE: float = 0.02           # Diametre de la balle (m, a mesurer avec
 RAYON_BALLE: float = DIAMETRE_BALLE / 2.0
 MARGE_VALIDITE: float = 0.03           # Tolerance autour de la table pour accepter une mesure bruitee
 V_LIM: float = 0.30                    # Seuil de vitesse (m/s) : au-dela, mode defense / blocage
-REPERE_SORTIE_CMD: RepereSortie = "table"  # Repere attendu par CMD ('table' ou 'robot', a confirmer)
+REPERE_SORTIE_CMD: RepereSortie = "robot"  # Repere attendu par CMD ('table' ou 'robot')
+DT_MIN_MAJ_CIBLE: float = 0.06         # Delai minimal (s) entre deux mises a jour de cible (~16.7 Hz max)
+SEUIL_DEPLACEMENT_CIBLE: float = 0.004 # Ecart minimal (m, ~4 mm) pour reajuster une cible existante
 SCORE_VICTOIRE: int = 5                # Nombre de points gagnants pour remporter la partie
 
 # ==============================================================================

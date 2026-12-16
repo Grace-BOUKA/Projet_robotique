@@ -18,6 +18,7 @@ from config import (
     DELAI_PERTE_BALLE,
     DISTANCE_ROBOTS_J1_J2,
     DISTANCE_TOUCHE_SEUIL,
+    DT_MIN_MAJ_CIBLE,
     HORIZON_PREDICTION,
     IMPULSION_FRAPPE_X,
     IMPULSION_FRAPPE_Y,
@@ -29,11 +30,13 @@ from config import (
     REPERE_SORTIE_CMD,
     RESTITUTION_X,
     SCORE_VICTOIRE,
+    SEUIL_DEPLACEMENT_CIBLE,
     VITESSE_IMMOBILE_SEUIL,
     V_LIM,
     X_LIM_TABLE,
     Y_ATTENTE_ROBOT,
     Y_LIM_TABLE,
+    ActionJoueur,
     JoueurID,
     RepereSortie,
 )
@@ -67,6 +70,9 @@ class EtatJeu:
     derniere_cible_j1_table: Optional[Tuple[float, float]] = None
     derniere_cible_j2_table: Optional[Tuple[float, float]] = None
     derniere_cibles_cmd: Optional[Cibles] = None
+    dernier_t_envoi_cible: Optional[float] = None
+    derniere_action_j1: Optional[ActionJoueur] = None
+    derniere_action_j2: Optional[ActionJoueur] = None
 
 
 class DecideurJeu:
@@ -92,6 +98,8 @@ class DecideurJeu:
         score_victoire: int = SCORE_VICTOIRE,
         impulsion_frappe_y: float = IMPULSION_FRAPPE_Y,
         impulsion_frappe_x: float = IMPULSION_FRAPPE_X,
+        dt_min_maj_cible: float = DT_MIN_MAJ_CIBLE,
+        seuil_deplacement_cible: float = SEUIL_DEPLACEMENT_CIBLE,
     ) -> None:
         self.d_robot_j1_j2 = d_robot_j1_j2
         self.x_lim_table = x_lim_table
@@ -111,6 +119,8 @@ class DecideurJeu:
         self.score_victoire = score_victoire
         self.impulsion_frappe_y = impulsion_frappe_y
         self.impulsion_frappe_x = impulsion_frappe_x
+        self.dt_min_maj_cible = dt_min_maj_cible
+        self.seuil_deplacement_cible = seuil_deplacement_cible
 
         self.etat = EtatJeu()
         self.reinitialiser_partie()
@@ -162,6 +172,9 @@ class DecideurJeu:
         self.etat.derniere_cible_j1_table = t_j1
         self.etat.derniere_cible_j2_table = t_j2
         self.etat.derniere_cibles_cmd = cibles_att
+        self.etat.dernier_t_envoi_cible = None
+        self.etat.derniere_action_j1 = "ATTENTE"
+        self.etat.derniere_action_j2 = "ATTENTE"
 
     def reinitialiser_partie(self) -> None:
         """Remet a zero le score et l'etat de jeu pour une nouvelle partie."""
@@ -245,6 +258,35 @@ class DecideurJeu:
         else:
             self.etat.temps_immobile_hors_portee = 0.0
 
+    def _doit_mettre_a_jour_cible(
+        self,
+        t_mesure: float,
+        nouvelles_cibles: Cibles,
+        action_j1: ActionJoueur,
+        action_j2: ActionJoueur,
+    ) -> bool:
+        """Determine si la cible envoyee a CMD doit etre actualisee (cadence + deadband)."""
+        if self.etat.derniere_cibles_cmd is None or self.etat.dernier_t_envoi_cible is None:
+            return True
+
+        # Mise a jour immediate si changement de mode / role (ex: FRAPPE, DEFENSE, ATTENTE, PAUSE)
+        if action_j1 != self.etat.derniere_action_j1 or action_j2 != self.etat.derniere_action_j2:
+            return True
+
+        # Respect du delai minimal de mise a jour regle avec CMD
+        if (t_mesure - self.etat.dernier_t_envoi_cible) < self.dt_min_maj_cible:
+            return False
+
+        # Respect du seuil de deplacement minimal (deadband spatial) pour eviter les vibrations
+        precedent = self.etat.derniere_cibles_cmd
+        ecart_max = max(
+            abs(nouvelles_cibles.j1_x - precedent.j1_x),
+            abs(nouvelles_cibles.j1_y - precedent.j1_y),
+            abs(nouvelles_cibles.j2_x - precedent.j2_x),
+            abs(nouvelles_cibles.j2_y - precedent.j2_y),
+        )
+        return ecart_max >= self.seuil_deplacement_cible
+
     def step(self, balle: Balle) -> Cibles:
         """Execute un cycle complet de decision pour une mesure `Balle`."""
         t_mesure = float(balle.t) if _est_nombre_fini(balle.t) else (self.etat.dernier_t or 0.0)
@@ -284,6 +326,8 @@ class DecideurJeu:
                 y_attente_robot=self.y_attente_robot,
                 delai_perte_balle=self.delai_perte_balle,
             )
+            action_j1 = decision_pause.action_j1
+            action_j2 = decision_pause.action_j2
             cible_j1_brute = decision_pause.cible_j1_table
             cible_j2_brute = decision_pause.cible_j2_table
         else:
@@ -332,6 +376,8 @@ class DecideurJeu:
             if decision.relancer_point:
                 self.reinitialiser_point()
 
+            action_j1 = decision.action_j1
+            action_j2 = decision.action_j2
             cible_j1_brute = decision.cible_j1_table
             cible_j2_brute = decision.cible_j2_table
 
@@ -358,7 +404,7 @@ class DecideurJeu:
             repere_sortie=self.repere_sortie,
         )
 
-        cibles_sortie = Cibles(
+        cibles_candidates = Cibles(
             t=t_mesure,
             j1_x=verif_j1.cible_cmd[0],
             j1_y=verif_j1.cible_cmd[1],
@@ -366,10 +412,23 @@ class DecideurJeu:
             j2_y=verif_j2.cible_cmd[1],
         )
 
+        if not self._doit_mettre_a_jour_cible(t_mesure, cibles_candidates, action_j1, action_j2):
+            assert self.etat.derniere_cibles_cmd is not None
+            return Cibles(
+                t=t_mesure,
+                j1_x=self.etat.derniere_cibles_cmd.j1_x,
+                j1_y=self.etat.derniere_cibles_cmd.j1_y,
+                j2_x=self.etat.derniere_cibles_cmd.j2_x,
+                j2_y=self.etat.derniere_cibles_cmd.j2_y,
+            )
+
         self.etat.derniere_cible_j1_table = verif_j1.cible_table
         self.etat.derniere_cible_j2_table = verif_j2.cible_table
-        self.etat.derniere_cibles_cmd = cibles_sortie
-        return cibles_sortie
+        self.etat.derniere_cibles_cmd = cibles_candidates
+        self.etat.dernier_t_envoi_cible = t_mesure
+        self.etat.derniere_action_j1 = action_j1
+        self.etat.derniere_action_j2 = action_j2
+        return cibles_candidates
 
 
 _DECIDEUR_GLOBAL = DecideurJeu()
