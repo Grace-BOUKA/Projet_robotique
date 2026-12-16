@@ -13,7 +13,7 @@ from typing import Optional, Tuple
 from config import (
     DELAI_BALLE_BLOQUEE,
     DELAI_PERTE_BALLE,
-    DISTANCE_MOTEURS_D,
+    DISTANCE_ROBOTS_J1_J2,
     IMPULSION_FRAPPE_X,
     IMPULSION_FRAPPE_Y,
     V_LIM,
@@ -38,14 +38,14 @@ class DecisionJoueurs:
 
 def position_attente(
     joueur: JoueurID,
-    d_moteurs: float = DISTANCE_MOTEURS_D,
+    d_robot_j1_j2: float = DISTANCE_ROBOTS_J1_J2,
     y_attente_robot: float = Y_ATTENTE_ROBOT,
 ) -> Tuple[float, float]:
     """Calcule la position d'attente au centre de la zone sure du joueur dans le repere table."""
     if joueur == "J1":
-        return 0.0, float(y_attente_robot) - float(d_moteurs) / 2.0
+        return 0.0, float(y_attente_robot) - float(d_robot_j1_j2) / 2.0
     if joueur == "J2":
-        return 0.0, float(d_moteurs) / 2.0 - float(y_attente_robot)
+        return 0.0, float(d_robot_j1_j2) / 2.0 - float(y_attente_robot)
     raise ValueError(f"Identifiant joueur inconnu : {joueur}")
 
 
@@ -85,7 +85,7 @@ def choisir_joueur(
     temps_immobile_hors_portee: float = 0.0,
     partie_terminee: bool = False,
     v_lim: float = V_LIM,
-    d_moteurs: float = DISTANCE_MOTEURS_D,
+    d_robot_j1_j2: float = DISTANCE_ROBOTS_J1_J2,
     y_attente_robot: float = Y_ATTENTE_ROBOT,
     delai_perte_balle: float = DELAI_PERTE_BALLE,
     delai_balle_bloquee: float = DELAI_BALLE_BLOQUEE,
@@ -93,8 +93,8 @@ def choisir_joueur(
     impulsion_frappe_x: float = IMPULSION_FRAPPE_X,
 ) -> DecisionJoueurs:
     """Determine quel joueur agit, son action et les cibles brutes dans le repere table."""
-    attente_j1 = position_attente("J1", d_moteurs=d_moteurs, y_attente_robot=y_attente_robot)
-    attente_j2 = position_attente("J2", d_moteurs=d_moteurs, y_attente_robot=y_attente_robot)
+    attente_j1 = position_attente("J1", d_robot_j1_j2=d_robot_j1_j2, y_attente_robot=y_attente_robot)
+    attente_j2 = position_attente("J2", d_robot_j1_j2=d_robot_j1_j2, y_attente_robot=y_attente_robot)
 
     if partie_terminee:
         return DecisionJoueurs(

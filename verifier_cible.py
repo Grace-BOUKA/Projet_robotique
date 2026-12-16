@@ -5,7 +5,7 @@ Responsabilites :
    de chaque robot (J1, J2).
 2. Verifier qu'une cible respecte le camp du joueur et sa zone sure (marge 1 cm,
    >= 3 cm devant les moteurs, exclusion des disques moteurs, cinematique inverse valide).
-3. Ramener toute cible hors zone au point sur le plus proche (regle 7 du cadrage).
+3. Ramener toute cible hors zone au point sur le plus proche.
 4. Fournir les cibles dans le repere attendu par l'equipe CMD ('table' ou 'robot').
 """
 
@@ -14,7 +14,7 @@ import math
 from typing import Tuple
 
 from config import (
-    DISTANCE_MOTEURS_D,
+    DISTANCE_ROBOTS_J1_J2,
     ECART_MOTEURS,
     L1_BRAS,
     L2_AVANT_BRAS,
@@ -58,15 +58,15 @@ def table_vers_robot(
     joueur: JoueurID,
     x_table: float,
     y_table: float,
-    d_moteurs: float = DISTANCE_MOTEURS_D,
+    d_robot_j1_j2: float = DISTANCE_ROBOTS_J1_J2,
 ) -> Tuple[float, float]:
     """Convertit (x_table, y_table) du repere table vers le repere local de J1 ou J2."""
     if joueur == "J1":
         # J1 : moteurs en (0, -D/2), bras oriente vers +Y
-        return float(x_table), float(y_table) + float(d_moteurs) / 2.0
+        return float(x_table), float(y_table) + float(d_robot_j1_j2) / 2.0
     if joueur == "J2":
         # J2 : moteurs en (0, +D/2), bras tourne d'un demi-tour (oriente vers -Y)
-        return -float(x_table), float(d_moteurs) / 2.0 - float(y_table)
+        return -float(x_table), float(d_robot_j1_j2) / 2.0 - float(y_table)
     raise ValueError(f"Identifiant joueur inconnu : {joueur}")
 
 
@@ -74,13 +74,13 @@ def robot_vers_table(
     joueur: JoueurID,
     x_robot: float,
     y_robot: float,
-    d_moteurs: float = DISTANCE_MOTEURS_D,
+    d_robot_j1_j2: float = DISTANCE_ROBOTS_J1_J2,
 ) -> Tuple[float, float]:
     """Convertit (x_robot, y_robot) du repere local de J1 ou J2 vers le repere table."""
     if joueur == "J1":
-        return float(x_robot), float(y_robot) - float(d_moteurs) / 2.0
+        return float(x_robot), float(y_robot) - float(d_robot_j1_j2) / 2.0
     if joueur == "J2":
-        return -float(x_robot), float(d_moteurs) / 2.0 - float(y_robot)
+        return -float(x_robot), float(d_robot_j1_j2) / 2.0 - float(y_robot)
     raise ValueError(f"Identifiant joueur inconnu : {joueur}")
 
 
@@ -127,7 +127,7 @@ def point_dans_zone_sure(
     joueur: JoueurID,
     x_table: float,
     y_table: float,
-    d_moteurs: float = DISTANCE_MOTEURS_D,
+    d_robot_j1_j2: float = DISTANCE_ROBOTS_J1_J2,
     marge_sure: float = MARGE_ZONE_SURE,
     x_lim_table: float = X_LIM_TABLE,
     y_lim_table: float = Y_LIM_TABLE,
@@ -156,7 +156,7 @@ def point_dans_zone_sure(
     if joueur == "J2" and y_table < marge_mediane:
         return False
 
-    x_rob, y_rob = table_vers_robot(joueur, x_table, y_table, d_moteurs=d_moteurs)
+    x_rob, y_rob = table_vers_robot(joueur, x_table, y_table, d_robot_j1_j2=d_robot_j1_j2)
 
     # Le centre et 8 points situes a distance `marge_sure` doivent tous etre atteignables
     if not point_atteignable_robot(
@@ -187,18 +187,18 @@ def point_dans_zone_sure(
 # ==============================================================================
 def _point_repli_table(
     joueur: JoueurID,
-    d_moteurs: float = DISTANCE_MOTEURS_D,
+    d_robot_j1_j2: float = DISTANCE_ROBOTS_J1_J2,
     y_attente_robot: float = Y_ATTENTE_ROBOT,
 ) -> Tuple[float, float]:
     """Point de repli sur par defaut (~8 cm devant les moteurs, regle 9)."""
-    return robot_vers_table(joueur, 0.0, y_attente_robot, d_moteurs=d_moteurs)
+    return robot_vers_table(joueur, 0.0, y_attente_robot, d_robot_j1_j2=d_robot_j1_j2)
 
 
 def projeter_dans_zone_sure(
     joueur: JoueurID,
     x_table: float,
     y_table: float,
-    d_moteurs: float = DISTANCE_MOTEURS_D,
+    d_robot_j1_j2: float = DISTANCE_ROBOTS_J1_J2,
     marge_sure: float = MARGE_ZONE_SURE,
     x_lim_table: float = X_LIM_TABLE,
     y_lim_table: float = Y_LIM_TABLE,
@@ -216,7 +216,7 @@ def projeter_dans_zone_sure(
         joueur,
         x_table,
         y_table,
-        d_moteurs=d_moteurs,
+        d_robot_j1_j2=d_robot_j1_j2,
         marge_sure=marge_sure,
         x_lim_table=x_lim_table,
         y_lim_table=y_lim_table,
@@ -229,7 +229,7 @@ def projeter_dans_zone_sure(
     ):
         return float(x_table), float(y_table)
 
-    repli = _point_repli_table(joueur, d_moteurs=d_moteurs, y_attente_robot=y_attente_robot)
+    repli = _point_repli_table(joueur, d_robot_j1_j2=d_robot_j1_j2, y_attente_robot=y_attente_robot)
 
     # Si entree NaN/inf, repli immediat vers la position d'attente sure
     if not (_est_nombre_fini(x_table) and _est_nombre_fini(y_table)):
@@ -256,7 +256,7 @@ def projeter_dans_zone_sure(
                 joueur,
                 xc,
                 yc,
-                d_moteurs=d_moteurs,
+                d_robot_j1_j2=d_robot_j1_j2,
                 marge_sure=marge_sure,
                 x_lim_table=x_lim_table,
                 y_lim_table=y_lim_table,
@@ -277,7 +277,7 @@ def verifier_cible(
     joueur: JoueurID,
     x_table: float,
     y_table: float,
-    d_moteurs: float = DISTANCE_MOTEURS_D,
+    d_robot_j1_j2: float = DISTANCE_ROBOTS_J1_J2,
     marge_sure: float = MARGE_ZONE_SURE,
     x_lim_table: float = X_LIM_TABLE,
     y_lim_table: float = Y_LIM_TABLE,
@@ -301,7 +301,7 @@ def verifier_cible(
         joueur,
         x_table,
         y_table,
-        d_moteurs=d_moteurs,
+        d_robot_j1_j2=d_robot_j1_j2,
         marge_sure=marge_sure,
         x_lim_table=x_lim_table,
         y_lim_table=y_lim_table,
@@ -320,7 +320,7 @@ def verifier_cible(
             joueur,
             x_table,
             y_table,
-            d_moteurs=d_moteurs,
+            d_robot_j1_j2=d_robot_j1_j2,
             marge_sure=marge_sure,
             x_lim_table=x_lim_table,
             y_lim_table=y_lim_table,
@@ -334,7 +334,7 @@ def verifier_cible(
             y_attente_robot=y_attente_robot,
         )
 
-    x_rob, y_rob = table_vers_robot(joueur, x_sur, y_sur, d_moteurs=d_moteurs)
+    x_rob, y_rob = table_vers_robot(joueur, x_sur, y_sur, d_robot_j1_j2=d_robot_j1_j2)
     cible_cmd = (x_sur, y_sur) if repere_sortie == "table" else (x_rob, y_rob)
 
     return ResultatVerification(

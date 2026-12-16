@@ -1,4 +1,4 @@
-"""Module de prediction de trajectoire de la balle (`predire.py`).
+"""--------------> Module de prediction de trajectoire de la balle <------------------------
 
 Responsabilites :
 1. Verifier que l'objet `Balle` recu de la camera (OBS) est visible et numeriquement sain

@@ -2,9 +2,6 @@
 
 Toutes les grandeurs physiques sont exprimees dans le repere table (monde)
 en unites SI : metres (m), metres par seconde (m/s), secondes (s) et radians (rad).
-Ce fichier sert de source unique pour `predire.py`, `choisir_joueur.py`,
-`verifier_cible.py` et `decider.py`, tout en restant surchargeable en argument
-dans chaque fonction pour les tests unitaires ou la simulation.
 """
 
 from typing import Literal
@@ -14,11 +11,11 @@ ActionJoueur = Literal["FRAPPE", "DEFENSE", "ATTENTE", "PAUSE", "FIN_PARTIE"]
 RepereSortie = Literal["table", "robot"]
 
 # ==============================================================================
-# 1. REPERE TABLE, DIMENSIONS ET PARAMETRES A VALIDER AVEC LES EQUIPES
+# 1. REPERE TABLE, DIMENSIONS ET PARAMETRES
 # ==============================================================================
 X_LIM_TABLE: float = 0.08              # Demi-largeur de la table (16 cm -> 0.08 m)
 Y_LIM_TABLE: float = 0.19              # Demi-longueur de la table (38 cm -> 0.19 m)
-DISTANCE_MOTEURS_D: float = 0.38       # Distance D entre milieux des moteurs J1 et J2 (m, a mesurer)
+DISTANCE_ROBOTS_J1_J2: float = 0.38       # Distance D entre milieux des moteurs J1 et J2 (m, a mesurer)
 DIAMETRE_BALLE: float = 0.02           # Diametre de la balle (m, a mesurer avec OBS / CMD / decision)
 RAYON_BALLE: float = DIAMETRE_BALLE / 2.0
 MARGE_VALIDITE: float = 0.03           # Tolerance autour de la table pour accepter une mesure bruitee

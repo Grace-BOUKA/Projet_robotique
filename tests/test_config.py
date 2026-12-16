@@ -10,7 +10,7 @@ class TestConfig(unittest.TestCase):
         """Verifie que les dimensions et seuils sont en metres / m/s / secondes."""
         self.assertAlmostEqual(config.X_LIM_TABLE, 0.08)
         self.assertAlmostEqual(config.Y_LIM_TABLE, 0.19)
-        self.assertGreater(config.DISTANCE_MOTEURS_D, 0.0)
+        self.assertGreater(config.DISTANCE_ROBOTS_J1_J2, 0.0)
         self.assertAlmostEqual(config.RAYON_BALLE, config.DIAMETRE_BALLE / 2.0)
         self.assertGreater(config.V_LIM, 0.0)
         self.assertLess(config.V_LIM, 5.0)

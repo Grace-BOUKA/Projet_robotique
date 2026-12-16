@@ -16,7 +16,7 @@ from choisir_joueur import choisir_joueur, position_attente
 from config import (
     DELAI_BALLE_BLOQUEE,
     DELAI_PERTE_BALLE,
-    DISTANCE_MOTEURS_D,
+    DISTANCE_ROBOTS_J1_J2,
     DISTANCE_TOUCHE_SEUIL,
     HORIZON_PREDICTION,
     IMPULSION_FRAPPE_X,
@@ -74,7 +74,7 @@ class DecideurJeu:
 
     def __init__(
         self,
-        d_moteurs: float = DISTANCE_MOTEURS_D,
+        d_robot_j1_j2: float = DISTANCE_ROBOTS_J1_J2,
         x_lim_table: float = X_LIM_TABLE,
         y_lim_table: float = Y_LIM_TABLE,
         rayon_balle: float = RAYON_BALLE,
@@ -93,7 +93,7 @@ class DecideurJeu:
         impulsion_frappe_y: float = IMPULSION_FRAPPE_Y,
         impulsion_frappe_x: float = IMPULSION_FRAPPE_X,
     ) -> None:
-        self.d_moteurs = d_moteurs
+        self.d_robot_j1_j2 = d_robot_j1_j2
         self.x_lim_table = x_lim_table
         self.y_lim_table = y_lim_table
         self.rayon_balle = rayon_balle
@@ -117,14 +117,14 @@ class DecideurJeu:
 
     def _cibles_attente_cmd(self, t_mesure: float) -> Tuple[Cibles, Tuple[float, float], Tuple[float, float]]:
         """Calcule les cibles d'attente securisees pour J1 et J2."""
-        att_j1 = position_attente("J1", d_moteurs=self.d_moteurs, y_attente_robot=self.y_attente_robot)
-        att_j2 = position_attente("J2", d_moteurs=self.d_moteurs, y_attente_robot=self.y_attente_robot)
+        att_j1 = position_attente("J1", d_robot_j1_j2=self.d_robot_j1_j2, y_attente_robot=self.y_attente_robot)
+        att_j2 = position_attente("J2", d_robot_j1_j2=self.d_robot_j1_j2, y_attente_robot=self.y_attente_robot)
 
         verif_j1 = verifier_cible(
             "J1",
             att_j1[0],
             att_j1[1],
-            d_moteurs=self.d_moteurs,
+            d_robot_j1_j2=self.d_robot_j1_j2,
             marge_sure=self.marge_zone_sure,
             x_lim_table=self.x_lim_table,
             y_lim_table=self.y_lim_table,
@@ -135,7 +135,7 @@ class DecideurJeu:
             "J2",
             att_j2[0],
             att_j2[1],
-            d_moteurs=self.d_moteurs,
+            d_robot_j1_j2=self.d_robot_j1_j2,
             marge_sure=self.marge_zone_sure,
             x_lim_table=self.x_lim_table,
             y_lim_table=self.y_lim_table,
@@ -280,7 +280,7 @@ class DecideurJeu:
                 y_pred=0.0,
                 temps_non_vue=self.etat.temps_non_vue,
                 partie_terminee=self.etat.partie_terminee,
-                d_moteurs=self.d_moteurs,
+                d_robot_j1_j2=self.d_robot_j1_j2,
                 y_attente_robot=self.y_attente_robot,
                 delai_perte_balle=self.delai_perte_balle,
             )
@@ -321,7 +321,7 @@ class DecideurJeu:
                 temps_immobile_hors_portee=self.etat.temps_immobile_hors_portee,
                 partie_terminee=self.etat.partie_terminee,
                 v_lim=self.v_lim,
-                d_moteurs=self.d_moteurs,
+                d_robot_j1_j2=self.d_robot_j1_j2,
                 y_attente_robot=self.y_attente_robot,
                 delai_perte_balle=self.delai_perte_balle,
                 delai_balle_bloquee=self.delai_balle_bloquee,
@@ -339,7 +339,7 @@ class DecideurJeu:
             "J1",
             cible_j1_brute[0],
             cible_j1_brute[1],
-            d_moteurs=self.d_moteurs,
+            d_robot_j1_j2=self.d_robot_j1_j2,
             marge_sure=self.marge_zone_sure,
             x_lim_table=self.x_lim_table,
             y_lim_table=self.y_lim_table,
@@ -350,7 +350,7 @@ class DecideurJeu:
             "J2",
             cible_j2_brute[0],
             cible_j2_brute[1],
-            d_moteurs=self.d_moteurs,
+            d_robot_j1_j2=self.d_robot_j1_j2,
             marge_sure=self.marge_zone_sure,
             x_lim_table=self.x_lim_table,
             y_lim_table=self.y_lim_table,
@@ -381,5 +381,5 @@ def reinitialiser_decision() -> None:
 
 
 def decider(balle: Balle) -> Cibles:
-    """Point d'entree officiel appele a chaque image camera : `decider(balle: Balle) -> Cibles`."""
+    #-----> 1. Entreé: Equipe OBS ------> 2. Sortie: Equipe CMD
     return _DECIDEUR_GLOBAL.step(balle)

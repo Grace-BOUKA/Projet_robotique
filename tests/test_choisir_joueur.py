@@ -7,8 +7,8 @@ from choisir_joueur import choisir_joueur, position_attente
 
 class TestChoisirJoueur(unittest.TestCase):
     def test_position_attente_j1_et_j2(self):
-        att_j1 = position_attente("J1", d_moteurs=0.38, y_attente_robot=0.08)
-        att_j2 = position_attente("J2", d_moteurs=0.38, y_attente_robot=0.08)
+        att_j1 = position_attente("J1", d_robot_j1_j2=0.38, y_attente_robot=0.08)
+        att_j2 = position_attente("J2", d_robot_j1_j2=0.38, y_attente_robot=0.08)
         self.assertAlmostEqual(att_j1[0], 0.0)
         self.assertAlmostEqual(att_j1[1], -0.11)
         self.assertAlmostEqual(att_j2[0], 0.0)
