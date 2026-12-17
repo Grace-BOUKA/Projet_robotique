@@ -9,19 +9,30 @@ from typing import Literal
 JoueurID = Literal["J1", "J2"]
 ActionJoueur = Literal["FRAPPE", "DEFENSE", "ATTENTE", "PAUSE", "FIN_PARTIE"]
 RepereSortie = Literal["table", "robot"]
+AlgorithmeSuivi = Literal["HEURISTIQUE", "MPC", "SUIVI_PREDICTIF", "LQR"]
+
+# ==============================================================================
+# 0. SELECTION GLOBALE DE L'ALGORITHME DE SUIVI / COMMANDE
+# ==============================================================================
+# Valeurs possibles :
+#   - "HEURISTIQUE"     : calcul classique par impulsion/blocage (sans optimisation horizon)
+#   - "MPC"             : controle predictif sur horizon (optimisation sous contraintes)
+#   - "SUIVI_PREDICTIF" : poursuite predictive guidee avec lissage/dynamique borne
+#   - "LQR"             : retour d'etat quadratique sur cible/trajectoire de reference
+ALGORITHME_SUIVI_ACTIF: AlgorithmeSuivi = "SUIVI_PREDICTIF"
 
 # ==============================================================================
 # 1. REPERE TABLE, DIMENSIONS ET PARAMETRES
 # ==============================================================================
-X_LIM_TABLE: float = 0.08              # Demi-largeur de la table (16 cm -> 0.08 m)
-Y_LIM_TABLE: float = 0.19              # Demi-longueur de la table (38 cm -> 0.19 m)
-DISTANCE_ROBOTS_J1_J2: float = 0.38       # Distance D entre milieux des moteurs J1 et J2 (m, a mesurer)
-DIAMETRE_BALLE: float = 0.02           # Diametre de la balle (m, a mesurer avec OBS / CMD / decision)
+X_LIM_TABLE: float = 0.082             # Demi-largeur de la table (16 cm -> 0.08 m)
+Y_LIM_TABLE: float = 0.192              # Demi-longueur de la table (38 cm -> 0.19 m)
+DISTANCE_ROBOTS_J1_J2: float = 0.480       # Distance D entre milieux des moteurs J1 et J2 (m, a mesurer)
+DIAMETRE_BALLE: float = 0.01          # Diametre de la balle (m, a mesurer avec OBS / CMD / decision)
 RAYON_BALLE: float = DIAMETRE_BALLE / 2.0
 MARGE_VALIDITE: float = 0.03           # Tolerance autour de la table pour accepter une mesure bruitee
-V_LIM: float = 0.30                    # Seuil de vitesse (m/s) : au-dela, mode defense / blocage
-REPERE_SORTIE_CMD: RepereSortie = "robot"  # Repere attendu par CMD ('table' ou 'robot')
-DT_MIN_MAJ_CIBLE: float = 0.06         # Delai minimal (s) entre deux mises a jour de cible (~16.7 Hz max)
+V_LIM: float = 0.003                    # Seuil de vitesse (m/s) : au-dela, mode defense / blocage
+REPERE_SORTIE_CMD = "table"  # Repere attendu par CMD ('table' ou 'robot')
+DT_MIN_MAJ_CIBLE: float = 0.002     # Delai minimal (s) entre deux mises a jour de cible (~16.7 Hz max)
 SEUIL_DEPLACEMENT_CIBLE: float = 0.004 # Ecart minimal (m, ~4 mm) pour reajuster une cible existante
 SCORE_VICTOIRE: int = 5                # Nombre de points gagnants pour remporter la partie
 
@@ -54,3 +65,17 @@ IMPULSION_FRAPPE_Y: float = 0.015      # Avance (m) vers le camp adverse en mode
 IMPULSION_FRAPPE_X: float = 0.15       # Gain lateral leger (sans unite, applique a vx_pred) pour orienter le renvoi
 VITESSE_IMMOBILE_SEUIL: float = 0.02   # Seuil de vitesse (m/s) en dessous duquel la balle est quasi immobile
 DISTANCE_TOUCHE_SEUIL: float = 0.025   # Distance (m) maximale pour detecter une touche probable
+
+# ==============================================================================
+# 5. PARAMETRES DU MODULE DE SUIVI DE TRAJECTOIRE (suivi.py : MPC / SUIVI / LQR)
+# ==============================================================================
+HORIZON_SUIVI_PAS: int = 8             # Nombre de pas d'horizon pour l'optimisation MPC
+DT_SUIVI: float = 0.02                 # Pas temporel interne du modele de suivi (s)
+POIDS_SUIVI_CIBLE: float = 10.0        # Poids de suivi vers la cible de reference (FRAPPE / DEFENSE)
+POIDS_LISSAGE_COMMANDE: float = 2.0    # Poids de penalisation des variations brusques de cible (delta_u)
+POIDS_EFFORT_VITESSE: float = 0.3      # Poids de penalisation de la vitesse de deplacement de la cible
+VITESSE_MAX_CIBLE: float = 0.70        # Vitesse maximale autorisee pour la cible (m/s)
+GAIN_SUIVI_PREDICTIF: float = 0.80     # Gain de poursuite en mode SUIVI_PREDICTIF (0..1)
+GAIN_LQR_POSITION: float = 0.55        # Gain proportionnel position en mode LQR
+GAIN_LQR_VITESSE: float = 0.12         # Gain derive/anticipation vitesse en mode LQR
+

@@ -2,9 +2,10 @@
 
 Regroupe :
 - le calcul de la position d'attente / de repli (`position_attente`),
-- la selection du joueur qui agit et la cible associee selon les regles du jeu
+- la selection du joueur qui agit et l'action associee selon les regles du jeu
   (camps, interdiction de double touche, limite de vitesse V_lim, frappe vs defense,
-  cas particuliers et fin de partie).
+  cas particuliers et fin de partie). Le calcul de cible de suivi est delegue
+  en aval a `suivi.py` via `decider.py` afin d'eviter tout double appel.
 """
 
 from dataclasses import dataclass
@@ -14,8 +15,6 @@ from config import (
     DELAI_BALLE_BLOQUEE,
     DELAI_PERTE_BALLE,
     DISTANCE_ROBOTS_J1_J2,
-    IMPULSION_FRAPPE_X,
-    IMPULSION_FRAPPE_Y,
     V_LIM,
     Y_ATTENTE_ROBOT,
     ActionJoueur,
@@ -49,28 +48,6 @@ def position_attente(
     raise ValueError(f"Identifiant joueur inconnu : {joueur}")
 
 
-def _calculer_cible_action(
-    joueur: JoueurID,
-    action: ActionJoueur,
-    x_pred: float,
-    y_pred: float,
-    vx_balle: float,
-    impulsion_y: float = IMPULSION_FRAPPE_Y,
-    impulsion_x: float = IMPULSION_FRAPPE_X,
-) -> Tuple[float, float]:
-    """Calcule la cible souhaitee dans le repere table selon FRAPPE ou DEFENSE."""
-    if action == "DEFENSE":
-        # En mode blocage, on se place directement sur la trajectoire predite
-        return float(x_pred), float(y_pred)
-
-    # En mode FRAPPE, on ajoute un leger decalage vers le camp adverse (+Y pour J1, -Y pour J2)
-    # et un leger biais lateral selon vx_balle ; `verifier_cible` ramenera en zone sure.
-    direction_y = 1.0 if joueur == "J1" else -1.0
-    x_cible = float(x_pred) + float(impulsion_x) * float(vx_balle)
-    y_cible = float(y_pred) + direction_y * float(impulsion_y)
-    return x_cible, y_cible
-
-
 def choisir_joueur(
     balle_valide: bool,
     t: float,
@@ -89,10 +66,8 @@ def choisir_joueur(
     y_attente_robot: float = Y_ATTENTE_ROBOT,
     delai_perte_balle: float = DELAI_PERTE_BALLE,
     delai_balle_bloquee: float = DELAI_BALLE_BLOQUEE,
-    impulsion_frappe_y: float = IMPULSION_FRAPPE_Y,
-    impulsion_frappe_x: float = IMPULSION_FRAPPE_X,
 ) -> DecisionJoueurs:
-    """Determine quel joueur agit, son action et les cibles brutes dans le repere table."""
+    """Determine quel joueur agit, son action et les cibles par defaut dans le repere table."""
     attente_j1 = position_attente("J1", d_robot_j1_j2=d_robot_j1_j2, y_attente_robot=y_attente_robot)
     attente_j2 = position_attente("J2", d_robot_j1_j2=d_robot_j1_j2, y_attente_robot=y_attente_robot)
 
@@ -148,22 +123,13 @@ def choisir_joueur(
         )
 
     action_active: ActionJoueur = "DEFENSE" if vitesse_vers_camp > v_lim else "FRAPPE"
-    cible_active = _calculer_cible_action(
-        joueur=actif,
-        action=action_active,
-        x_pred=x_pred,
-        y_pred=y_pred,
-        vx_balle=vx_balle,
-        impulsion_y=impulsion_frappe_y,
-        impulsion_x=impulsion_frappe_x,
-    )
 
     if actif == "J1":
         return DecisionJoueurs(
             joueur_actif="J1",
             action_j1=action_active,
             action_j2="ATTENTE",
-            cible_j1_table=cible_active,
+            cible_j1_table=attente_j1,
             cible_j2_table=attente_j2,
         )
 
@@ -172,5 +138,5 @@ def choisir_joueur(
         action_j1="ATTENTE",
         action_j2=action_active,
         cible_j1_table=attente_j1,
-        cible_j2_table=cible_active,
+        cible_j2_table=attente_j2,
     )

@@ -14,6 +14,7 @@ from typing import Optional, Tuple
 
 from choisir_joueur import choisir_joueur, position_attente
 from config import (
+    ALGORITHME_SUIVI_ACTIF,
     DELAI_BALLE_BLOQUEE,
     DELAI_PERTE_BALLE,
     DISTANCE_ROBOTS_J1_J2,
@@ -37,10 +38,12 @@ from config import (
     Y_ATTENTE_ROBOT,
     Y_LIM_TABLE,
     ActionJoueur,
+    AlgorithmeSuivi,
     JoueurID,
     RepereSortie,
 )
 from predire import Balle, _est_nombre_fini, balle_exploitable, predire
+from suivi import calculer_cible_suivi
 from verifier_cible import verifier_cible
 
 
@@ -76,7 +79,7 @@ class EtatJeu:
 
 
 class DecideurJeu:
-    """Machine a etats encapsulant la chaine : predire -> choisir_joueur -> verifier_cible."""
+    """Machine a etats encapsulant : predire -> choisir_joueur -> suivre -> verifier_cible."""
 
     def __init__(
         self,
@@ -100,6 +103,7 @@ class DecideurJeu:
         impulsion_frappe_x: float = IMPULSION_FRAPPE_X,
         dt_min_maj_cible: float = DT_MIN_MAJ_CIBLE,
         seuil_deplacement_cible: float = SEUIL_DEPLACEMENT_CIBLE,
+        algorithme_suivi: AlgorithmeSuivi = ALGORITHME_SUIVI_ACTIF,
     ) -> None:
         self.d_robot_j1_j2 = d_robot_j1_j2
         self.x_lim_table = x_lim_table
@@ -121,14 +125,22 @@ class DecideurJeu:
         self.impulsion_frappe_x = impulsion_frappe_x
         self.dt_min_maj_cible = dt_min_maj_cible
         self.seuil_deplacement_cible = seuil_deplacement_cible
+        self.algorithme_suivi = algorithme_suivi
 
         self.etat = EtatJeu()
         self.reinitialiser_partie()
 
-    def _cibles_attente_cmd(self, t_mesure: float) -> Tuple[Cibles, Tuple[float, float], Tuple[float, float]]:
+    def _cibles_attente_cmd(
+        self,
+        t_mesure: float,
+    ) -> Tuple[Cibles, Tuple[float, float], Tuple[float, float]]:
         """Calcule les cibles d'attente securisees pour J1 et J2."""
-        att_j1 = position_attente("J1", d_robot_j1_j2=self.d_robot_j1_j2, y_attente_robot=self.y_attente_robot)
-        att_j2 = position_attente("J2", d_robot_j1_j2=self.d_robot_j1_j2, y_attente_robot=self.y_attente_robot)
+        att_j1 = position_attente(
+            "J1", d_robot_j1_j2=self.d_robot_j1_j2, y_attente_robot=self.y_attente_robot
+        )
+        att_j2 = position_attente(
+            "J2", d_robot_j1_j2=self.d_robot_j1_j2, y_attente_robot=self.y_attente_robot
+        )
 
         verif_j1 = verifier_cible(
             "J1",
@@ -205,7 +217,6 @@ class DecideurJeu:
         if self.etat.partie_terminee or self.etat.point_deja_compte:
             return
 
-        # Ligne de fond adverse : Y > +Y_LIM_TABLE -> J1 marque ; Y < -Y_LIM_TABLE -> J2 marque
         if balle.y > self.y_lim_table:
             self._attribuer_point("J1")
             return
@@ -213,7 +224,6 @@ class DecideurJeu:
             self._attribuer_point("J2")
             return
 
-        # Sortie par un grand cote (|X| > X_LIM_TABLE) -> point a l'adversaire du dernier toucheur
         if abs(balle.x) > self.x_lim_table:
             if self.etat.dernier_joueur_touche == "J1":
                 self._attribuer_point("J2")
@@ -244,14 +254,24 @@ class DecideurJeu:
                 self.etat.dernier_joueur_touche = "J2"
 
         vitesse = math.hypot(balle.vx, balle.vy)
-        hors_portee_j1 = math.hypot(
-            balle.x - (self.etat.derniere_cible_j1_table[0] if self.etat.derniere_cible_j1_table else 0.0),
-            balle.y - (self.etat.derniere_cible_j1_table[1] if self.etat.derniere_cible_j1_table else -0.11),
-        ) > DISTANCE_TOUCHE_SEUIL
-        hors_portee_j2 = math.hypot(
-            balle.x - (self.etat.derniere_cible_j2_table[0] if self.etat.derniere_cible_j2_table else 0.0),
-            balle.y - (self.etat.derniere_cible_j2_table[1] if self.etat.derniere_cible_j2_table else 0.11),
-        ) > DISTANCE_TOUCHE_SEUIL
+        hors_portee_j1 = (
+            math.hypot(
+                balle.x
+                - (self.etat.derniere_cible_j1_table[0] if self.etat.derniere_cible_j1_table else 0.0),
+                balle.y
+                - (self.etat.derniere_cible_j1_table[1] if self.etat.derniere_cible_j1_table else -0.11),
+            )
+            > DISTANCE_TOUCHE_SEUIL
+        )
+        hors_portee_j2 = (
+            math.hypot(
+                balle.x
+                - (self.etat.derniere_cible_j2_table[0] if self.etat.derniere_cible_j2_table else 0.0),
+                balle.y
+                - (self.etat.derniere_cible_j2_table[1] if self.etat.derniere_cible_j2_table else 0.11),
+            )
+            > DISTANCE_TOUCHE_SEUIL
+        )
 
         if vitesse < VITESSE_IMMOBILE_SEUIL and hors_portee_j1 and hors_portee_j2:
             self.etat.temps_immobile_hors_portee += dt
@@ -269,15 +289,12 @@ class DecideurJeu:
         if self.etat.derniere_cibles_cmd is None or self.etat.dernier_t_envoi_cible is None:
             return True
 
-        # Mise a jour immediate si changement de mode / role (ex: FRAPPE, DEFENSE, ATTENTE, PAUSE)
         if action_j1 != self.etat.derniere_action_j1 or action_j2 != self.etat.derniere_action_j2:
             return True
 
-        # Respect du delai minimal de mise a jour regle avec CMD
         if (t_mesure - self.etat.dernier_t_envoi_cible) < self.dt_min_maj_cible:
             return False
 
-        # Respect du seuil de deplacement minimal (deadband spatial) pour eviter les vibrations
         precedent = self.etat.derniere_cibles_cmd
         ecart_max = max(
             abs(nouvelles_cibles.j1_x - precedent.j1_x),
@@ -369,8 +386,6 @@ class DecideurJeu:
                 y_attente_robot=self.y_attente_robot,
                 delai_perte_balle=self.delai_perte_balle,
                 delai_balle_bloquee=self.delai_balle_bloquee,
-                impulsion_frappe_y=self.impulsion_frappe_y,
-                impulsion_frappe_x=self.impulsion_frappe_x,
             )
 
             if decision.relancer_point:
@@ -380,6 +395,34 @@ class DecideurJeu:
             action_j2 = decision.action_j2
             cible_j1_brute = decision.cible_j1_table
             cible_j2_brute = decision.cible_j2_table
+
+            # Appel unique au module de suivi pour le joueur actif
+            if decision.joueur_actif == "J1":
+                x_cur, y_cur = self.etat.derniere_cible_j1_table or cible_j1_brute
+                cible_j1_brute = calculer_cible_suivi(
+                    joueur="J1",
+                    action=action_j1,
+                    x_courant=x_cur,
+                    y_courant=y_cur,
+                    x_pred=prediction.x,
+                    y_pred=prediction.y,
+                    vx_balle=balle.vx,
+                    vy_balle=balle.vy,
+                    algorithme=self.algorithme_suivi,
+                )
+            elif decision.joueur_actif == "J2":
+                x_cur, y_cur = self.etat.derniere_cible_j2_table or cible_j2_brute
+                cible_j2_brute = calculer_cible_suivi(
+                    joueur="J2",
+                    action=action_j2,
+                    x_courant=x_cur,
+                    y_courant=y_cur,
+                    x_pred=prediction.x,
+                    y_pred=prediction.y,
+                    vx_balle=balle.vx,
+                    vy_balle=balle.vy,
+                    algorithme=self.algorithme_suivi,
+                )
 
         verif_j1 = verifier_cible(
             "J1",
